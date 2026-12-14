@@ -1,0 +1,56 @@
+---
+version: "3"
+
+tasks:
+  oas-download:
+    desc: Download OpenAPI specification (pin with SCHEMAS_REF=refs/tags/vX.Y.Z, a branch ref, or a SHA)
+    cmds:
+      - curl -fsSL -o openapi.yaml "https://raw.githubusercontent.com/inference-gateway/schemas/{{.SCHEMAS_REF | default "refs/heads/main"}}/openapi.yaml"
+
+  oas-sync:
+    desc: Fetch the OpenAPI spec (pin with SCHEMAS_REF) and regenerate types
+    cmds:
+      - task: oas-download
+      - task: generate
+
+  generate:
+    desc: Generate Go types from OpenAPI specification
+    cmds:
+      - go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 --config oapi-codegen.yaml openapi.yaml
+      - gofmt -r 'interface{} -> any' -w generated_types.go
+
+  lint:
+    desc: Runs golangci-lint
+    cmds:
+      - golangci-lint run
+
+  tidy:
+    desc: Runs go mod tidy
+    cmds:
+      - find . -name go.mod -execdir go mod tidy \;
+
+  build-examples:
+    desc: Builds every standalone example module
+    cmds:
+      - find examples -name go.mod -printf '%h\n' | xargs -I{} sh -c 'cd {} && go build -o /dev/null ./...'
+
+  test:
+    desc: Runs go test
+    cmds:
+      - go test -v ./...
+
+  precommit:install:
+    desc: Install the git pre-commit hook (.githooks)
+    cmds:
+      - git config core.hooksPath .githooks
+      - chmod +x .githooks/pre-commit
+
+  precommit:run:
+    desc: Run the pre-commit hook directly
+    cmds:
+      - ./.githooks/pre-commit
+
+  docs:
+    desc: Run http server on port :6060 with documentation
+    cmds:
+      - godoc -http=:6060
